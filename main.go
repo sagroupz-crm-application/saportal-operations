@@ -24,6 +24,15 @@ func main() {
 	defer pool.Close()
 	jwtm := services.NewManager(cfg.JWTSecret, cfg.JWTAccessTTL, cfg.JWTRefreshTTL)
 	h := &handler.Handler{DB: pool}
+
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	// Approval escalation worker: forwards overdue approvals to the next
+	// chain level and reminds final-level approvers per SLA window.
+	worker := &handler.TicketWorker{H: h}
+	stopWorker := worker.Start(ctx, 2*time.Minute)
+	defer stopWorker()
+
 	srv := &http.Server{Addr: cfg.Addr(), Handler: routes.New(h, jwtm), ReadHeaderTimeout: 5 * time.Second}
 	slog.Info("operations listening", "addr", cfg.Addr())
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {

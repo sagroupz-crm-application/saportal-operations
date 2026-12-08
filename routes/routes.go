@@ -70,5 +70,19 @@ func New(h *handler.Handler, jwtm *services.Manager) http.Handler {
 	mux.Handle("DELETE /api/v1/bug-reports/{id}", bugsAuth(http.HandlerFunc(h.DeleteBugReport)))
 	mux.Handle("GET /api/v1/bug-reports/{id}/comments", bugsAuth(http.HandlerFunc(h.ListBugComments)))
 	mux.Handle("POST /api/v1/bug-reports/{id}/comments", bugsAuth(http.HandlerFunc(h.AddBugComment)))
+
+	// Request tickets — any authenticated user can raise and track requests;
+	// request-type configuration is admin-only.
+	ticketAuth := func(next http.Handler) http.Handler { return Authn(jwtm)(next) }
+	ticketAdmin := RequireRole(services.RoleSuperAdmin, services.RoleHRAdmin)
+	mux.Handle("GET /api/v1/request-types", ticketAuth(http.HandlerFunc(h.ListRequestTypes)))
+	mux.Handle("POST /api/v1/request-types", ticketAuth(ticketAdmin(http.HandlerFunc(h.CreateRequestType))))
+	mux.Handle("PATCH /api/v1/request-types/{id}", ticketAuth(ticketAdmin(http.HandlerFunc(h.UpdateRequestType))))
+	mux.Handle("GET /api/v1/tickets", ticketAuth(http.HandlerFunc(h.ListTickets)))
+	mux.Handle("POST /api/v1/tickets", ticketAuth(http.HandlerFunc(h.CreateTicket)))
+	mux.Handle("GET /api/v1/tickets/{id}", ticketAuth(http.HandlerFunc(h.GetTicket)))
+	mux.Handle("POST /api/v1/tickets/{id}/decision", ticketAuth(http.HandlerFunc(h.DecideTicket)))
+	mux.Handle("POST /api/v1/tickets/{id}/cancel", ticketAuth(http.HandlerFunc(h.CancelTicket)))
+	mux.Handle("POST /api/v1/tickets/{id}/close", ticketAuth(http.HandlerFunc(h.CloseTicket)))
 	return Chain(mux, Logger, CORS)
 }
